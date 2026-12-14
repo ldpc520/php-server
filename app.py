@@ -1477,14 +1477,10 @@ def api_sites_create():
             port = int(m.group(2))
         name = name or host
     root = str(data.get("root") or "").strip().strip("/")
-    if not root and name:
-        root = re.sub(r"[^A-Za-z0-9._-]", "_", name)
     remark = str(data.get("remark") or "").strip()
     php_cgi = str(data.get("php_cgi") or "").strip() or None
     if not name:
         abort(400, "请填写域名")
-    if not root:
-        abort(400, "请填写根目录")
     sites = _load_sites()
     if port in (None, ""):
         used = {int(x["port"]) for x in sites}
@@ -1503,6 +1499,8 @@ def api_sites_create():
         abort(400, "端口已被其他站点使用")
     if php_cgi and php_cgi not in {v["path"] for v in config.PHP_VERSIONS}:
         abort(400, "PHP 版本不存在")
+    if not root:
+        root = re.sub(r"[^A-Za-z0-9._-]", "_", name) + f"_{port}"
     site = {
         "id": secrets.token_hex(4),
         "name": name,

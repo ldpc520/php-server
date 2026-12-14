@@ -1108,7 +1108,7 @@
           : '<span class="site-stopped">已停止</span>';
         const url = location.protocol + "//" + location.hostname + ":" + t.port + "/";
         return `<tr data-id="${t.id}">
-          <td><a href="${url}" target="_blank" rel="noopener">${escapeHtml(t.name)}_${t.port}</a></td>
+          <td><a class="site-name-link" href="${url}" target="_blank" rel="noopener">${escapeHtml(t.name)}_${t.port}</a></td>
           <td>${status}</td>
           <td><a href="#" class="site-root-link" data-root="${escapeHtml(t.root)}" title="在文件管理中打开">${escapeHtml(t.root_abs)}</a></td>
           <td>${escapeHtml(t.remark || "")}</td>

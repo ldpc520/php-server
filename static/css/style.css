@@ -453,3 +453,6 @@ body{
 .sites-head{justify-content:flex-start}
 .site-root-link{color:#20a53a;text-decoration:none}
 .site-root-link:hover{text-decoration:underline}
+
+.site-name-link{color:#20a53a;text-decoration:none}
+.site-name-link:hover{text-decoration:underline}
