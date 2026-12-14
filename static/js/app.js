@@ -1098,6 +1098,26 @@
   loadTree();
   loadList(state.path);
   setStatus(App.phpOk ? "PHP " + App.phpVersion + " 已就绪" : "PHP 未配置，仅静态与文件管理可用");
+
+  // ===== 新版本检测 =====
+  (async function checkUpdate() {
+    try {
+      const d = await api("/api/update-check");
+      if (!d.has_update) return;
+      const badge = $("#updateBadge");
+      badge.textContent = "新版本 v" + d.latest;
+      badge.hidden = false;
+      badge.onclick = () => {
+        openModal("发现新版本 v" + d.latest,
+          `<p>当前版本 v${escapeHtml(d.current)}，最新版本 v${escapeHtml(d.latest)}。</p>
+           <p class="hint">Docker 部署：拉取新镜像后重建容器即可（数据在卷里，不会丢）。<br>
+           源码部署：在项目目录执行 git pull 后重启。</p>
+           <p class="hint">仓库地址：<a href="${d.repo}" target="_blank" rel="noopener">${d.repo}</a></p>`,
+          [{ text: "知道了", cls: "primary", onClick: closeModal }]);
+      };
+    } catch (e) { /* 检测失败不打扰使用 */ }
+  })();
+
   $("#btnCron").onclick = openCron;
 
   // ===== 网站管理（多站点：一个站点一个端口） =====

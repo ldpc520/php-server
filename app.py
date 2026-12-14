@@ -1314,6 +1314,57 @@ def root_serve(rel):
     return _serve_file(rel, request)
 
 
+# ------------------------- 新版本检测 -------------------------
+UPDATE_VERSION_URL = "https://raw.githubusercontent.com/ldpc520/php-server/main/VERSION"
+UPDATE_REPO_URL = "https://github.com/ldpc520/php-server"
+
+
+def _version_tuple(v):
+    parts = []
+    for seg in str(v).strip().lstrip("v").split("."):
+        digits = "".join(ch for ch in seg if ch.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts)
+
+
+@app.route("/api/update-check")
+def api_update_check():
+    """检测 GitHub 仓库 VERSION 是否有新版本，结果缓存 6 小时。"""
+    current = _read_app_version()
+    cache_file = os.path.join(AUTH_DIR, "version-check.json")
+    cache = None
+    try:
+        with open(cache_file, "r", encoding="utf-8") as f:
+            cache = json.load(f)
+    except (FileNotFoundError, ValueError):
+        pass
+    import time as _time
+    if cache and _time.time() - cache.get("checked_at", 0) < 6 * 3600 and not request.args.get("force"):
+        latest = cache.get("latest")
+    else:
+        latest = None
+        try:
+            import requests as _requests
+            resp = _requests.get(UPDATE_VERSION_URL, timeout=4,
+                                 headers={"User-Agent": "php-server"})
+            if resp.status_code == 200:
+                latest = resp.text.strip().lstrip("v") or None
+        except Exception:
+            pass
+        if latest is None and cache:
+            latest = cache.get("latest")
+        try:
+            os.makedirs(AUTH_DIR, exist_ok=True)
+            with open(cache_file, "w", encoding="utf-8") as f:
+                json.dump({"latest": latest, "checked_at": _time.time()}, f)
+        except OSError:
+            pass
+    has_update = bool(latest) and _version_tuple(latest) > _version_tuple(current)
+    return jsonify(ok=True, current=current, latest=latest,
+                   has_update=has_update, repo=UPDATE_REPO_URL)
+
+
+
 # ------------------------- 多站点（宝塔式：一个站点一个端口） -------------------------
 SITES_FILE = os.path.join(AUTH_DIR, "sites.json")
 _site_servers = {}  # id -> {"server": WSGIServer, "thread": Thread}
