@@ -973,10 +973,10 @@
       else if (act === "refresh") loadList();
     });
   });
-  $$("[data-view]").forEach((b) => {
+  $$(".view-toggle [data-view]").forEach((b) => {
     b.addEventListener("click", () => {
       state.view = b.dataset.view;
-      $$("[data-view]").forEach((x) => x.classList.toggle("active", x === b));
+      $$(".view-toggle [data-view]").forEach((x) => x.classList.toggle("active", x === b));
       renderList(); renderGrid();
     });
   });
@@ -1079,7 +1079,7 @@
   // 左侧宝塔菜单：网站 / 文件 / 计划任务
   function switchView(view) {
     document.querySelectorAll(".side-item").forEach((b) =>
-      b.classList.toggle("active", b.dataset.view === view));
+      b.classList.toggle("active", b.dataset.menu === view));
     $("#viewSites").hidden = view !== "sites";
     $("#viewFiles").hidden = view !== "files";
     if (view === "sites") openSites();
@@ -1087,8 +1087,8 @@
   }
   document.querySelectorAll(".side-item").forEach((b) => {
     b.onclick = () => {
-      if (b.dataset.view === "cron") { openCron(); return; }
-      switchView(b.dataset.view);
+      if (b.dataset.menu === "cron") { openCron(); return; }
+      switchView(b.dataset.menu);
     };
   });
   // 默认进网站页；带 ?path= 时进文件页
@@ -1110,11 +1110,10 @@
         return `<tr data-id="${t.id}">
           <td><a href="${url}" target="_blank" rel="noopener">${escapeHtml(t.name)}_${t.port}</a></td>
           <td>${status}</td>
-          <td title="${escapeHtml(t.root_abs)}">${escapeHtml(t.root_abs)}</td>
+          <td><a href="#" class="site-root-link" data-root="${escapeHtml(t.root)}" title="在文件管理中打开">${escapeHtml(t.root_abs)}</a></td>
           <td>${escapeHtml(t.remark || "")}</td>
           <td>${t.php_version ? escapeHtml(t.php_version) : "默认"}</td>
           <td class="cron-ops">
-            <a class="mini" href="${url}" target="_blank" rel="noopener">打开</a>
             <button class="mini" data-act="toggle">${t.running ? "停止" : "启动"}</button>
             <button class="mini danger" data-act="del">删除</button>
           </td>
@@ -1124,6 +1123,13 @@
   }
 
   $("#sitesBodyRows").addEventListener("click", async (e) => {
+    const rootLink = e.target.closest(".site-root-link");
+    if (rootLink) {
+      e.preventDefault();
+      state.path = rootLink.dataset.root || "";
+      switchView("files");
+      return;
+    }
     const btn = e.target.closest("button[data-act]");
     if (!btn) return;
     const id = btn.closest("tr").dataset.id;

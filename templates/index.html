@@ -36,9 +36,9 @@
     <!-- 左侧目录树 -->
     <aside class="sidebar">
       <nav class="side-menu">
-        <button class="side-item active" data-view="sites">网站</button>
-        <button class="side-item" data-view="files">文件</button>
-        <button class="side-item" data-view="cron">计划任务</button>
+        <button class="side-item active" data-menu="sites">网站</button>
+        <button class="side-item" data-menu="files">文件</button>
+        <button class="side-item" data-menu="cron">计划任务</button>
       </nav>
     </aside>
 
@@ -47,7 +47,6 @@
   <!-- 网站视图 -->
   <section id="viewSites" class="sites-view">
     <div class="sites-head">
-      <h3>网站</h3>
       <button class="btn primary" id="siteAddBtn">添加站点</button>
     </div>
     <div id="sitesListView">
@@ -112,7 +111,6 @@
           <div class="menu-item" data-act="download"><span class="mi-ico">⬇</span>下载</div>
         </div>
       </div>
-      <button class="btn primary" data-act="run">▶ 运行</button>
       <button class="btn ghost" data-act="refresh">⟳ 刷新</button>
       <div class="view-toggle">
         <button class="icon-btn active" data-view="list" title="列表">☰</button>

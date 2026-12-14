@@ -449,3 +449,7 @@ body{
 #viewFiles[hidden]{display:none}
 .sidebar{width:180px;flex:0 0 180px}
 .sites-view{flex:1;min-height:0}
+
+.sites-head{justify-content:flex-start}
+.site-root-link{color:#20a53a;text-decoration:none}
+.site-root-link:hover{text-decoration:underline}
