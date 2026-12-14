@@ -545,9 +545,12 @@
     e.preventDefault();
     const menu = $("#ctxmenu");
     menu.innerHTML = "";
-    [["＋ 新建文件", () => doCreate("file")], ["＋ 新建文件夹", () => doCreate("dir")],
-     ["⬆ 上传", () => triggerUpload()], ["⟳ 刷新", () => loadList()]
-    ].forEach(([t, f]) => menu.appendChild(mk("div", "item", t, f)));
+    const blankItems = [["＋ 新建文件", () => doCreate("file")], ["＋ 新建文件夹", () => doCreate("dir")],
+     ["⬆ 上传", () => triggerUpload()], ["⟳ 刷新", () => loadList()]];
+    if (state.clipboard) {
+      blankItems.unshift([`📋 粘贴到此处（${state.clipboard.items.length} 项）`, () => doPaste(state.path)]);
+    }
+    blankItems.forEach(([t, f]) => menu.appendChild(mk("div", "item", t, f)));
     menu.hidden = false;
     menu.style.left = Math.min(e.clientX, innerWidth - 180) + "px";
     menu.style.top = Math.min(e.clientY, innerHeight - 200) + "px";
@@ -1057,6 +1060,18 @@
   // ESC 关闭弹窗
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { closeModal(); closeEditor(); $("#ctxmenu").hidden = true; closeAllDropdowns(); }
+  });
+
+  // Ctrl+C / Ctrl+X / Ctrl+V 复制剪切粘贴（输入框/编辑器内不拦截）
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const t = e.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+    if (!$("#editModal").hidden || !$("#modal").hidden) return;
+    const k = e.key.toLowerCase();
+    if (k === "c" && getSelItems().length) { e.preventDefault(); doCopy(); }
+    else if (k === "x" && getSelItems().length) { e.preventDefault(); doCut(); }
+    else if (k === "v" && state.clipboard) { e.preventDefault(); doPaste(state.path); }
   });
 
   // ---------- 用户 / 登出 ----------
