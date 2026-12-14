@@ -189,7 +189,7 @@
       <div id="sitesListView">
         <table class="cronlist">
           <thead><tr>
-            <th>名称</th><th>目录</th><th>端口</th><th>PHP</th><th>状态</th><th>操作</th>
+            <th>网站名</th><th>状态</th><th>根目录</th><th>备注</th><th>PHP</th><th>操作</th>
           </tr></thead>
           <tbody id="sitesBodyRows"></tbody>
         </table>
@@ -197,14 +197,28 @@
         <p class="site-note">Docker 部署时，站点端口需在 docker run / compose 里提前映射（如 -p 8080-8090:8080-8090），否则容器外访问不到。</p>
       </div>
       <div id="siteFormView" hidden>
-        <div class="site-form">
-          <label>站点名称<input id="siteName" placeholder="如：我的博客"></label>
-          <label>站点目录（www 下相对目录，不存在会自动创建）<input id="siteRoot" placeholder="如：blog"></label>
-          <label>端口<input id="sitePort" type="number" min="1024" max="65535" placeholder="如：8081"></label>
-          <label>PHP 版本<select id="sitePhp"></select></label>
-          <div class="site-form-actions">
+        <div class="bt-form">
+          <div class="bt-row">
+            <label class="bt-label"><span class="req">*</span> 域名</label>
+            <div class="bt-field">
+              <textarea id="siteDomain" rows="4" placeholder="如需填写多个域名，请换行填写，每行一个域名&#10;IP 地址格式：192.168.1.199:8081&#10;如另加端口格式为 www.domain.com:8081&#10;不写端口则自动分配 8080 起的空闲端口"></textarea>
+            </div>
+          </div>
+          <div class="bt-row">
+            <label class="bt-label">备注</label>
+            <div class="bt-field"><input id="siteRemark" placeholder="请输入备注，可为空"></div>
+          </div>
+          <div class="bt-row">
+            <label class="bt-label"><span class="req">*</span> 根目录</label>
+            <div class="bt-field"><input id="siteRoot" placeholder="www 下的目录，如 blog；留空按域名自动生成"></div>
+          </div>
+          <div class="bt-row">
+            <label class="bt-label">PHP 版本</label>
+            <div class="bt-field"><select id="sitePhp"></select></div>
+          </div>
+          <div class="bt-actions">
             <button class="btn ghost" id="siteFormCancel">取消</button>
-            <button class="btn primary" id="siteFormSave">创建并启动</button>
+            <button class="btn primary" id="siteFormSave">确定</button>
           </div>
         </div>
       </div>

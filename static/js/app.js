@@ -1142,15 +1142,15 @@
       $("#sitesEmpty").hidden = sites.length > 0;
       tbody.innerHTML = sites.map((t) => {
         const status = t.running
-          ? '<span class="badge ok">运行中</span>'
-          : '<span class="badge off">已停止</span>';
+          ? '<span class="site-running">运行中 ▶</span>'
+          : '<span class="site-stopped">已停止</span>';
         const url = location.protocol + "//" + location.hostname + ":" + t.port + "/";
         return `<tr data-id="${t.id}">
-          <td>${escapeHtml(t.name)}</td>
-          <td title="${escapeHtml(t.root_abs)}">${escapeHtml(t.root)}</td>
-          <td>${t.port}</td>
-          <td>${t.php_version ? "PHP " + escapeHtml(t.php_version) : "默认"}</td>
+          <td><a href="${url}" target="_blank" rel="noopener">${escapeHtml(t.name)}_${t.port}</a></td>
           <td>${status}</td>
+          <td title="${escapeHtml(t.root_abs)}">${escapeHtml(t.root_abs)}</td>
+          <td>${escapeHtml(t.remark || "")}</td>
+          <td>${t.php_version ? escapeHtml(t.php_version) : "默认"}</td>
           <td class="cron-ops">
             <a class="mini" href="${url}" target="_blank" rel="noopener">打开</a>
             <button class="mini" data-act="toggle">${t.running ? "停止" : "启动"}</button>
@@ -1189,9 +1189,9 @@
   $("#siteFormSave").onclick = async () => {
     try {
       const d = await post("/api/sites", {
-        name: $("#siteName").value.trim(),
+        domain: $("#siteDomain").value.trim(),
+        remark: $("#siteRemark").value.trim(),
         root: $("#siteRoot").value.trim(),
-        port: parseInt($("#sitePort").value, 10),
         php_cgi: $("#sitePhp").value,
       });
       toast(`站点「${d.site.name}」已启动：端口 ${d.site.port}`);

@@ -4,6 +4,7 @@ import io
 import json
 import mimetypes
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -1447,6 +1448,7 @@ def _site_view(site):
         "port": int(site["port"]),
         "php_cgi": site.get("php_cgi") or "",
         "php_version": config.get_php_version(site.get("php_cgi") or PHP_CGI) or "",
+        "remark": site.get("remark") or "",
         "enabled": bool(site.get("enabled", True)),
         "running": site["id"] in _site_servers,
     }
@@ -1459,45 +1461,67 @@ def api_sites_list():
 
 
 @app.route("/api/sites", methods=["POST"])
-def api_sites_add():
+def api_sites_create():
     data = request.get_json(force=True)
-    name = (data.get("name") or "").strip()
-    root = (data.get("root") or "").strip().replace("\\", "/").strip("/")
-    php_cgi = (data.get("php_cgi") or "").strip()
-    try:
-        port = int(data.get("port"))
-    except (TypeError, ValueError):
-        return jsonify(ok=False, error="端口必须是数字"), 400
+    # 宝塔式：域名框填 domain / domain:port / IP:port，第一行生效
+    domain = str(data.get("domain") or "").strip().splitlines()[0].strip() if str(data.get("domain") or "").strip() else ""
+    name = str(data.get("name") or "").strip()
+    port = data.get("port")
+    if domain:
+        host = domain
+        m = re.match(r"^\[([^\]]+)\](?::(\d+))?$", domain) or re.match(r"^([^:/\s]+)(?::(\d+))?$", domain)
+        if not m:
+            abort(400, "域名格式不正确，如 example.com:8081 或 192.168.1.100:8081")
+        host = m.group(1)
+        if m.group(2):
+            port = int(m.group(2))
+        name = name or host
+    root = str(data.get("root") or "").strip().strip("/")
+    if not root and name:
+        root = re.sub(r"[^A-Za-z0-9._-]", "_", name)
+    remark = str(data.get("remark") or "").strip()
+    php_cgi = str(data.get("php_cgi") or "").strip() or None
     if not name:
-        return jsonify(ok=False, error="站点名称不能为空"), 400
+        abort(400, "请填写域名")
     if not root:
-        return jsonify(ok=False, error="站点目录不能为空（填 www 下的相对目录，如 blog）"), 400
-    if not (1024 <= port <= 65535):
-        return jsonify(ok=False, error="端口需在 1024-65535 之间"), 400
-    if port == config.PORT:
-        return jsonify(ok=False, error=f"端口 {port} 是管理后台端口，不能重复使用"), 400
-    if php_cgi and php_cgi not in [v.get("path") for v in config.PHP_VERSIONS]:
-        return jsonify(ok=False, error="所选 PHP 版本不存在"), 400
+        abort(400, "请填写根目录")
     sites = _load_sites()
-    if any(int(s["port"]) == port for s in sites):
-        return jsonify(ok=False, error=f"端口 {port} 已被其他站点使用"), 400
-    site = {"id": secrets.token_hex(4), "name": name, "root": root,
-            "port": port, "php_cgi": php_cgi, "enabled": True}
+    if port in (None, ""):
+        used = {int(x["port"]) for x in sites}
+        port = 8080
+        while port in used or port == config.PORT:
+            port += 1
+    try:
+        port = int(port)
+    except (TypeError, ValueError):
+        abort(400, "端口必须是数字")
+    if not (1024 <= port <= 65535):
+        abort(400, "端口范围 1024-65535")
+    if port == config.PORT:
+        abort(400, "端口与面板端口冲突")
+    if any(int(x["port"]) == port for x in sites):
+        abort(400, "端口已被其他站点使用")
+    if php_cgi and php_cgi not in {v["path"] for v in config.PHP_VERSIONS}:
+        abort(400, "PHP 版本不存在")
+    site = {
+        "id": secrets.token_hex(4),
+        "name": name,
+        "root": root,
+        "port": port,
+        "php_cgi": php_cgi,
+        "remark": remark,
+        "enabled": True,
+    }
     root_abs = _site_root_abs(site)
     os.makedirs(root_abs, exist_ok=True)
-    # 新目录放一个默认首页，方便立刻验证
     if not any(os.path.isfile(os.path.join(root_abs, idx))
                for idx in ("index.html", "index.php", "index.htm")):
         with open(os.path.join(root_abs, "index.html"), "w", encoding="utf-8") as f:
-            f.write(f"<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
-                    f"<title>{name}</title></head><body style=\"font-family:sans-serif;"
-                    f"text-align:center;padding-top:15vh\"><h1>{name}</h1>"
-                    f"<p>站点已创建，端口 {port}。把网站文件放到 {root}/ 目录即可。</p>"
-                    f"</body></html>")
+            f.write(f"<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>{name}</title></head><body style=\"font-family:sans-serif;text-align:center;padding-top:15vh\"><h1>{name}</h1><p>站点已创建，端口 {port}。把网站文件放到 {root}/ 目录即可。</p></body></html>")
     try:
         _start_site(site)
     except OSError as e:
-        return jsonify(ok=False, error=f"端口 {port} 启动失败（可能已被占用）：{e}"), 400
+        abort(400, f"端口 {port} 启动失败：{e}")
     sites.append(site)
     _save_sites(sites)
     return jsonify(ok=True, site=_site_view(site))
