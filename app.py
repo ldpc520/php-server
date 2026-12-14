@@ -197,7 +197,7 @@ def require_login():
         target = safe_path(rel)
         is_deployed = os.path.isfile(target)
         if not is_deployed and os.path.isdir(target):
-            for idx in ("index.html", "index.php", "index.htm"):
+            for idx in ("index.php", "index.html", "index.htm"):
                 if os.path.isfile(os.path.join(target, idx)):
                     is_deployed = True
                     break
@@ -1281,7 +1281,7 @@ def _serve_file(rel, req, root=None, php_cgi=None):
     root = root or DOC_ROOT
     p = safe_path(rel, root)
     if os.path.isdir(p):
-        for idx in ("index.html", "index.php", "index.htm"):
+        for idx in ("index.php", "index.html", "index.htm"):
             cand = os.path.join(p, idx)
             if os.path.isfile(cand):
                 p = cand
@@ -1487,7 +1487,7 @@ def api_sites_add():
     os.makedirs(root_abs, exist_ok=True)
     # 新目录放一个默认首页，方便立刻验证
     if not any(os.path.isfile(os.path.join(root_abs, idx))
-               for idx in ("index.html", "index.php", "index.htm")):
+               for idx in ("index.php", "index.html", "index.htm")):
         with open(os.path.join(root_abs, "index.html"), "w", encoding="utf-8") as f:
             f.write(f"<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
                     f"<title>{name}</title></head><body style=\"font-family:sans-serif;"
