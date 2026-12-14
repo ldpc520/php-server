@@ -1112,7 +1112,10 @@
           <td>${status}</td>
           <td><a href="#" class="site-root-link" data-root="${escapeHtml(t.root)}" title="在文件管理中打开">${escapeHtml(t.root_abs)}</a></td>
           <td>${escapeHtml(t.remark || "")}</td>
-          <td>${t.php_version ? escapeHtml(t.php_version) : "默认"}</td>
+          <td><select class="site-php-select" data-id="${t.id}" title="切换 PHP 版本">
+            <option value="" ${!t.php_cgi ? "selected" : ""}>默认</option>
+            ${_sitePhpVersions.map((v) => `<option value="${escapeHtml(v.path)}" ${t.php_cgi === v.path ? "selected" : ""}>${escapeHtml(v.version || "")}</option>`).join("")}
+          </select></td>
           <td class="cron-ops">
             <button class="mini" data-act="toggle">${t.running ? "停止" : "启动"}</button>
             <button class="mini danger" data-act="del">删除</button>
@@ -1139,12 +1142,23 @@
         await post(`/api/sites/${id}/toggle`, { enabled });
         toast(enabled ? "站点已启动" : "站点已停止");
       } else if (btn.dataset.act === "del") {
-        if (!confirm("确认删除该站点？只删除站点配置，不删除目录文件。")) return;
-        await api(`/api/sites/${id}`, { method: "DELETE" });
-        toast("已删除");
+        if (!confirm("确认删除该站点？")) return;
+        const delDir = confirm("是否同时删除站点目录及里面的文件？\n点「确定」连目录一起删，点「取消」只删站点、保留文件。");
+        await api(`/api/sites/${id}` + (delDir ? "?delete_dir=1" : ""), { method: "DELETE" });
+        toast(delDir ? "站点和目录已删除" : "站点已删除，文件保留");
       }
       await loadSites();
     } catch (err) { toast("操作失败: " + err.message, "err"); }
+  });
+
+  $("#sitesBodyRows").addEventListener("change", async (e) => {
+    const sel = e.target.closest(".site-php-select");
+    if (!sel) return;
+    try {
+      const d = await post(`/api/sites/${sel.dataset.id}/php`, { php_cgi: sel.value });
+      toast(`PHP 已切换为 ${d.site.php_version || "默认"}`);
+      await loadSites();
+    } catch (err) { toast("切换失败: " + err.message, "err"); await loadSites(); }
   });
 
   $("#siteAddBtn").onclick = () => {

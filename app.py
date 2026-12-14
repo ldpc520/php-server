@@ -1528,12 +1528,42 @@ def api_sites_create():
 @app.route("/api/sites/<site_id>", methods=["DELETE"])
 def api_sites_delete(site_id):
     sites = _load_sites()
-    rest = [s for s in sites if s["id"] != site_id]
-    if len(rest) == len(sites):
+    target = next((x for x in sites if x["id"] == site_id), None)
+    if not target:
         return jsonify(ok=False, error="站点不存在"), 404
+    rest = [x for x in sites if x["id"] != site_id]
     _stop_site(site_id)
     _save_sites(rest)
-    return jsonify(ok=True)
+    deleted_dir = False
+    if request.args.get("delete_dir") == "1":
+        root_abs = _site_root_abs(target)
+        # 安全校验：只删 www 内的子目录，绝不删 www 本身或外部路径
+        if os.path.isdir(root_abs) and os.path.commonpath([root_abs, DOC_ROOT]) == DOC_ROOT and root_abs != DOC_ROOT:
+            shutil.rmtree(root_abs, ignore_errors=True)
+            deleted_dir = not os.path.exists(root_abs)
+    return jsonify(ok=True, deleted_dir=deleted_dir)
+
+
+@app.route("/api/sites/<site_id>/php", methods=["POST"])
+def api_sites_php(site_id):
+    """切换站点 PHP 版本，重启该站点监听立即生效。"""
+    data = request.get_json(force=True)
+    php_cgi = str(data.get("php_cgi") or "").strip() or None
+    if php_cgi and php_cgi not in {v["path"] for v in config.PHP_VERSIONS}:
+        abort(400, "PHP 版本不存在")
+    sites = _load_sites()
+    target = next((x for x in sites if x["id"] == site_id), None)
+    if not target:
+        return jsonify(ok=False, error="站点不存在"), 404
+    target["php_cgi"] = php_cgi
+    _save_sites(sites)
+    if target.get("enabled", True):
+        _stop_site(site_id)
+        try:
+            _start_site(target)
+        except OSError as e:
+            return jsonify(ok=False, error=f"站点重启失败：{e}"), 400
+    return jsonify(ok=True, site=_site_view(target))
 
 
 @app.route("/api/sites/<site_id>/toggle", methods=["POST"])
