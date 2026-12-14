@@ -1085,6 +1085,88 @@
   setStatus(App.phpOk ? "PHP " + App.phpVersion + " 已就绪" : "PHP 未配置，仅静态与文件管理可用");
   $("#btnCron").onclick = openCron;
 
+  // ===== 网站管理（多站点：一个站点一个端口） =====
+  let _sitePhpVersions = [];
+  $("#btnSites").onclick = openSites;
+  $("#sitesClose").onclick = () => { $("#sitesModal").hidden = true; };
+  $("#sitesModal").addEventListener("click", (e) => { if (e.target.id === "sitesModal") $("#sitesModal").hidden = true; });
+
+  function openSites() {
+    $("#sitesModal").hidden = false;
+    $("#sitesListView").hidden = false;
+    $("#siteFormView").hidden = true;
+    loadSites();
+  }
+
+  async function loadSites() {
+    const tbody = $("#sitesBodyRows");
+    try {
+      const d = await api("/api/sites");
+      _sitePhpVersions = d.php_versions || [];
+      const sites = d.sites || [];
+      $("#sitesEmpty").hidden = sites.length > 0;
+      tbody.innerHTML = sites.map((t) => {
+        const status = t.running
+          ? '<span class="badge ok">运行中</span>'
+          : '<span class="badge off">已停止</span>';
+        const url = location.protocol + "//" + location.hostname + ":" + t.port + "/";
+        return `<tr data-id="${t.id}">
+          <td>${escapeHtml(t.name)}</td>
+          <td title="${escapeHtml(t.root_abs)}">${escapeHtml(t.root)}</td>
+          <td>${t.port}</td>
+          <td>${t.php_version ? "PHP " + escapeHtml(t.php_version) : "默认"}</td>
+          <td>${status}</td>
+          <td class="cron-ops">
+            <a class="mini" href="${url}" target="_blank" rel="noopener">打开</a>
+            <button class="mini" data-act="toggle">${t.running ? "停止" : "启动"}</button>
+            <button class="mini danger" data-act="del">删除</button>
+          </td>
+        </tr>`;
+      }).join("");
+    } catch (e) { toast("加载站点失败: " + e.message, "err"); }
+  }
+
+  $("#sitesBodyRows").addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    const id = btn.closest("tr").dataset.id;
+    try {
+      if (btn.dataset.act === "toggle") {
+        const enabled = btn.textContent === "启动";
+        await post(`/api/sites/${id}/toggle`, { enabled });
+        toast(enabled ? "站点已启动" : "站点已停止");
+      } else if (btn.dataset.act === "del") {
+        if (!confirm("确认删除该站点？只删除站点配置，不删除目录文件。")) return;
+        await api(`/api/sites/${id}`, { method: "DELETE" });
+        toast("已删除");
+      }
+      await loadSites();
+    } catch (err) { toast("操作失败: " + err.message, "err"); }
+  });
+
+  $("#siteAddBtn").onclick = () => {
+    $("#sitesListView").hidden = true;
+    $("#siteFormView").hidden = false;
+    $("#sitePhp").innerHTML = '<option value="">跟随面板当前版本</option>' +
+      _sitePhpVersions.map((v) => `<option value="${escapeHtml(v.path)}">PHP ${escapeHtml(v.version || "")}</option>`).join("");
+  };
+  $("#siteFormCancel").onclick = openSites;
+  $("#siteFormSave").onclick = async () => {
+    try {
+      const d = await post("/api/sites", {
+        name: $("#siteName").value.trim(),
+        root: $("#siteRoot").value.trim(),
+        port: parseInt($("#sitePort").value, 10),
+        php_cgi: $("#sitePhp").value,
+      });
+      toast(`站点「${d.site.name}」已启动：端口 ${d.site.port}`);
+      openSites();
+      loadTree();
+    } catch (err) { toast("创建失败: " + err.message, "err"); }
+  };
+
+
+
   // ===== 计划任务 =====
   const CRON_TYPES = { shell: "Shell命令", url: "访问URL", php: "PHP脚本", backup: "备份" };
   const CRON_UNITS = { minute: "分钟", hour: "小时", day: "天", week: "周", month: "月" };

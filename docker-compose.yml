@@ -5,6 +5,8 @@ services:
     container_name: php-server
     ports:
       - "5000:5000"
+      # 多站点端口段：后台添加站点时端口选 8080-8090 之间，容器外才能访问
+      - "8080-8090:8080-8090"
     environment:
       - PHP_SERVER_DOCROOT=/www
       - PHP_CGI=/usr/bin/php-cgi

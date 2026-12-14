@@ -417,3 +417,10 @@ body{
   color:var(--muted);font-size:18px;cursor:pointer;line-height:1;
 }
 .cron-close-x:hover{background:#f0f1f3;color:#333;}
+
+/* 网站管理 */
+.site-note{color:var(--muted);font-size:12px;margin:12px 2px 0;line-height:1.6}
+.site-form{display:grid;gap:14px;max-width:460px}
+.site-form label{display:grid;gap:6px;font-size:13px;color:var(--muted)}
+.site-form input,.site-form select{padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;font-size:14px}
+.site-form-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}

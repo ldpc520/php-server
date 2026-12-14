@@ -7,6 +7,7 @@ import os
 import secrets
 import shutil
 import subprocess
+import threading
 import zipfile
 from datetime import datetime
 
@@ -25,6 +26,7 @@ from flask import (
     url_for,
 )
 from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.serving import make_server
 
 app = Flask(__name__)
 
@@ -117,24 +119,26 @@ TEXT_EXTS = {
 
 
 # ------------------------- 路径安全 -------------------------
-def safe_path(rel):
-    """把相对路径（正斜杠）解析为 DOC_ROOT 内的绝对路径，杜绝穿越。"""
+def safe_path(rel, root=None):
+    """把相对路径（正斜杠）解析为 root（默认 DOC_ROOT）内的绝对路径，杜绝穿越。"""
+    root = root or DOC_ROOT
     if rel is None:
         rel = ""
     rel = rel.replace("\\", "/").strip("/")
     if rel == "":
-        return DOC_ROOT
-    target = os.path.normpath(os.path.join(DOC_ROOT, rel))
-    if target != DOC_ROOT and not target.startswith(DOC_ROOT + os.sep):
+        return root
+    target = os.path.normpath(os.path.join(root, rel))
+    if target != root and not target.startswith(root + os.sep):
         abort(403, "非法路径")
     return target
 
 
-def rel_of(abs_path):
-    """绝对路径转相对 DOC_ROOT 的 URL 友好字符串（正斜杠）。"""
-    if abs_path == DOC_ROOT:
+def rel_of(abs_path, root=None):
+    """绝对路径转相对 root（默认 DOC_ROOT）的 URL 友好字符串（正斜杠）。"""
+    root = root or DOC_ROOT
+    if abs_path == root:
         return ""
-    rel = os.path.relpath(abs_path, DOC_ROOT)
+    rel = os.path.relpath(abs_path, root)
     return rel.replace(os.sep, "/")
 
 
@@ -1155,9 +1159,11 @@ def shared_file(token):
 
 
 # ------------------------- PHP 执行引擎 -------------------------
-def run_php(script_abs, req):
+def run_php(script_abs, req, root=None, php_cgi=None):
     """以 CGI 模式调用 php-cgi 执行脚本，返回 Flask Response。"""
-    if not PHP_CGI or not os.path.isfile(PHP_CGI):
+    root = root or DOC_ROOT
+    php_cgi = php_cgi or PHP_CGI
+    if not php_cgi or not os.path.isfile(php_cgi):
         import sys
         is_win = sys.platform.startswith("win")
         hint = (
@@ -1175,7 +1181,7 @@ def run_php(script_abs, req):
         )
 
     qs = req.query_string.decode("utf-8", "ignore")
-    rel = rel_of(script_abs)
+    rel = rel_of(script_abs, root)
     script_name = "/" + rel
     uri = script_name + (("?" + qs) if qs else "")
 
@@ -1186,7 +1192,7 @@ def run_php(script_abs, req):
     env["SERVER_NAME"] = (req.host or "localhost").split(":")[0]
     env["SERVER_PORT"] = str(req.environ.get("SERVER_PORT", config.PORT))
     env["SERVER_PROTOCOL"] = "HTTP/1.1"
-    env["DOCUMENT_ROOT"] = DOC_ROOT
+    env["DOCUMENT_ROOT"] = root
     env["SCRIPT_FILENAME"] = os.path.abspath(script_abs)
     env["SCRIPT_NAME"] = script_name
     env["REQUEST_URI"] = uri
@@ -1215,12 +1221,12 @@ def run_php(script_abs, req):
 
     try:
         proc = subprocess.run(
-            [PHP_CGI],
+            [php_cgi],
             env=env,
             input=body if body else None,
             capture_output=True,
             timeout=60,
-            cwd=DOC_ROOT,
+            cwd=root,
         )
     except subprocess.TimeoutExpired:
         return Response("PHP 执行超时", status=504)
@@ -1270,9 +1276,10 @@ def run_php(script_abs, req):
 
 
 # ------------------------- 部署 / 运行 -------------------------
-def _serve_file(rel, req):
+def _serve_file(rel, req, root=None, php_cgi=None):
     """实际执行/托管一个文件（PHP 走 CGI，其余走静态）。"""
-    p = safe_path(rel)
+    root = root or DOC_ROOT
+    p = safe_path(rel, root)
     if os.path.isdir(p):
         for idx in ("index.html", "index.php", "index.htm"):
             cand = os.path.join(p, idx)
@@ -1285,7 +1292,7 @@ def _serve_file(rel, req):
         abort(404, "文件不存在")
 
     if p.lower().endswith(".php"):
-        return run_php(p, req)
+        return run_php(p, req, root, php_cgi)
 
     # 静态文件
     mime = mimetypes.guess_type(p)[0] or "application/octet-stream"
@@ -1305,6 +1312,188 @@ def serve(rel=""):
 def root_serve(rel):
     """根路径直服务：http://localhost:5000/foo.php 也能直接运行。"""
     return _serve_file(rel, request)
+
+
+# ------------------------- 多站点（宝塔式：一个站点一个端口） -------------------------
+SITES_FILE = os.path.join(AUTH_DIR, "sites.json")
+_site_servers = {}  # id -> {"server": WSGIServer, "thread": Thread}
+_sites_lock = threading.Lock()
+
+
+def _load_sites():
+    try:
+        with open(SITES_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except (FileNotFoundError, ValueError):
+        return []
+
+
+def _save_sites(sites):
+    os.makedirs(AUTH_DIR, exist_ok=True)
+    tmp = SITES_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(sites, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, SITES_FILE)
+
+
+def _site_root_abs(site):
+    """站点目录：相对路径按 DOC_ROOT 解析，绝对路径直接用。"""
+    root = (site.get("root") or "").strip()
+    if os.path.isabs(root):
+        return os.path.abspath(root)
+    return safe_path(root)
+
+
+def _make_site_app(site):
+    """为单个站点创建一个只做静态/PHP 托管的 Flask 应用（无登录，公开访问）。"""
+    root = _site_root_abs(site)
+    php_cgi = site.get("php_cgi") or None
+    site_app = Flask("site_" + site["id"])
+
+    @site_app.route("/", methods=["GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS"])
+    @site_app.route("/<path:rel>", methods=["GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS"])
+    def _site_serve(rel=""):
+        return _serve_file(rel, request, root, php_cgi)
+
+    @site_app.errorhandler(403)
+    @site_app.errorhandler(404)
+    @site_app.errorhandler(400)
+    @site_app.errorhandler(500)
+    def _site_err(e):
+        return Response(f"<h2>错误 {e.code}</h2><p>{e.description}</p>", status=e.code)
+
+    return site_app
+
+
+def _start_site(site):
+    """启动站点监听线程；端口被占用等失败时抛异常。"""
+    with _sites_lock:
+        if site["id"] in _site_servers:
+            return
+        os.makedirs(_site_root_abs(site), exist_ok=True)
+        server = make_server(config.HOST, int(site["port"]), _make_site_app(site), threaded=True)
+        thread = threading.Thread(target=server.serve_forever, daemon=True,
+                                  name="site-" + site["id"])
+        thread.start()
+        _site_servers[site["id"]] = {"server": server, "thread": thread}
+
+
+def _stop_site(site_id):
+    with _sites_lock:
+        entry = _site_servers.pop(site_id, None)
+    if entry:
+        entry["server"].shutdown()
+        entry["server"].server_close()
+
+
+def _site_view(site):
+    return {
+        "id": site["id"],
+        "name": site.get("name") or site["id"],
+        "root": site.get("root") or "",
+        "root_abs": _site_root_abs(site),
+        "port": int(site["port"]),
+        "php_cgi": site.get("php_cgi") or "",
+        "php_version": config.get_php_version(site.get("php_cgi") or PHP_CGI) or "",
+        "enabled": bool(site.get("enabled", True)),
+        "running": site["id"] in _site_servers,
+    }
+
+
+@app.route("/api/sites", methods=["GET"])
+def api_sites_list():
+    return jsonify(ok=True, sites=[_site_view(s) for s in _load_sites()],
+                   php_versions=config.PHP_VERSIONS, current_php=PHP_CGI)
+
+
+@app.route("/api/sites", methods=["POST"])
+def api_sites_add():
+    data = request.get_json(force=True)
+    name = (data.get("name") or "").strip()
+    root = (data.get("root") or "").strip().replace("\\", "/").strip("/")
+    php_cgi = (data.get("php_cgi") or "").strip()
+    try:
+        port = int(data.get("port"))
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="端口必须是数字"), 400
+    if not name:
+        return jsonify(ok=False, error="站点名称不能为空"), 400
+    if not root:
+        return jsonify(ok=False, error="站点目录不能为空（填 www 下的相对目录，如 blog）"), 400
+    if not (1024 <= port <= 65535):
+        return jsonify(ok=False, error="端口需在 1024-65535 之间"), 400
+    if port == config.PORT:
+        return jsonify(ok=False, error=f"端口 {port} 是管理后台端口，不能重复使用"), 400
+    if php_cgi and php_cgi not in [v.get("path") for v in config.PHP_VERSIONS]:
+        return jsonify(ok=False, error="所选 PHP 版本不存在"), 400
+    sites = _load_sites()
+    if any(int(s["port"]) == port for s in sites):
+        return jsonify(ok=False, error=f"端口 {port} 已被其他站点使用"), 400
+    site = {"id": secrets.token_hex(4), "name": name, "root": root,
+            "port": port, "php_cgi": php_cgi, "enabled": True}
+    root_abs = _site_root_abs(site)
+    os.makedirs(root_abs, exist_ok=True)
+    # 新目录放一个默认首页，方便立刻验证
+    if not any(os.path.isfile(os.path.join(root_abs, idx))
+               for idx in ("index.html", "index.php", "index.htm")):
+        with open(os.path.join(root_abs, "index.html"), "w", encoding="utf-8") as f:
+            f.write(f"<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
+                    f"<title>{name}</title></head><body style=\"font-family:sans-serif;"
+                    f"text-align:center;padding-top:15vh\"><h1>{name}</h1>"
+                    f"<p>站点已创建，端口 {port}。把网站文件放到 {root}/ 目录即可。</p>"
+                    f"</body></html>")
+    try:
+        _start_site(site)
+    except OSError as e:
+        return jsonify(ok=False, error=f"端口 {port} 启动失败（可能已被占用）：{e}"), 400
+    sites.append(site)
+    _save_sites(sites)
+    return jsonify(ok=True, site=_site_view(site))
+
+
+@app.route("/api/sites/<site_id>", methods=["DELETE"])
+def api_sites_delete(site_id):
+    sites = _load_sites()
+    rest = [s for s in sites if s["id"] != site_id]
+    if len(rest) == len(sites):
+        return jsonify(ok=False, error="站点不存在"), 404
+    _stop_site(site_id)
+    _save_sites(rest)
+    return jsonify(ok=True)
+
+
+@app.route("/api/sites/<site_id>/toggle", methods=["POST"])
+def api_sites_toggle(site_id):
+    data = request.get_json(force=True)
+    enabled = bool(data.get("enabled"))
+    sites = _load_sites()
+    for site in sites:
+        if site["id"] == site_id:
+            site["enabled"] = enabled
+            try:
+                if enabled:
+                    _start_site(site)
+                else:
+                    _stop_site(site_id)
+            except OSError as e:
+                site["enabled"] = not enabled
+                return jsonify(ok=False, error=f"端口 {site['port']} 启动失败（可能已被占用）：{e}"), 400
+            _save_sites(sites)
+            return jsonify(ok=True, site=_site_view(site))
+    return jsonify(ok=False, error="站点不存在"), 404
+
+
+def start_all_sites():
+    """启动时恢复所有已启用站点，单个失败不影响其他站点与后台。"""
+    for site in _load_sites():
+        if site.get("enabled", True):
+            try:
+                _start_site(site)
+                print(f" 站点[{site.get('name')}] : http://localhost:{site['port']}/  ->  {_site_root_abs(site)}")
+            except Exception as e:
+                print(f" 站点[{site.get('name')}] 端口 {site.get('port')} 启动失败: {e}")
+
 
 
 @app.errorhandler(403)
@@ -1335,6 +1524,7 @@ if __name__ == "__main__":
     print(f" 运行站点   : http://localhost:{config.PORT}/serve/")
     print("=" * 50)
     # 启动计划任务调度器（后台线程，自动加载已启用任务）
+    start_all_sites()
     try:
         cron.start_scheduler()
         print(" 计划任务调度器: 已启动")
