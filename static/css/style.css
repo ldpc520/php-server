@@ -437,3 +437,15 @@ body{
 .bt-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}
 .site-running{color:#20a53a}
 .site-stopped{color:#999}
+
+.side-menu{display:flex;flex-direction:column;padding:10px 0}
+.side-item{text-align:left;padding:12px 22px;background:none;border:0;font:inherit;font-size:15px;color:#333;cursor:pointer;border-left:3px solid transparent}
+.side-item:hover{background:#f2f7f2}
+.side-item.active{color:#20a53a;background:#eaf6ec;border-left-color:#20a53a;font-weight:600}
+.sites-view{padding:16px 20px;overflow:auto}
+.sites-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.sites-head h3{margin:0;font-size:17px}
+#viewFiles{display:flex;flex-direction:column;flex:1;min-height:0}
+#viewFiles[hidden]{display:none}
+.sidebar{width:180px;flex:0 0 180px}
+.sites-view{flex:1;min-height:0}

@@ -27,7 +27,6 @@
       <button class="icon-btn" id="btnRestart" title="重启服务">🔄</button>
       <button class="icon-btn" id="btnSettings" title="环境信息">⚙</button>
       <button class="icon-btn" id="btnShares" title="我的分享">🔗</button>
-      <button class="icon-btn" id="btnCron" title="计划任务">⏰</button>
       <div class="user-box" id="userBox"></div>
     </div>
   </header>
@@ -36,17 +35,65 @@
   <div class="body">
     <!-- 左侧目录树 -->
     <aside class="sidebar">
-      <div class="sidebar-title">目录</div>
-      <div class="tree" id="tree"></div>
+      <nav class="side-menu">
+        <button class="side-item active" data-view="sites">网站</button>
+        <button class="side-item" data-view="files">文件</button>
+        <button class="side-item" data-view="cron">计划任务</button>
+      </nav>
     </aside>
 
     <!-- 右侧 -->
     <div class="main">
+  <!-- 网站视图 -->
+  <section id="viewSites" class="sites-view">
+    <div class="sites-head">
+      <h3>网站</h3>
+      <button class="btn primary" id="siteAddBtn">添加站点</button>
+    </div>
+    <div id="sitesListView">
+      <table class="cronlist">
+        <thead><tr>
+          <th>网站名</th><th>状态</th><th>根目录</th><th>备注</th><th>PHP</th><th>操作</th>
+        </tr></thead>
+        <tbody id="sitesBodyRows"></tbody>
+      </table>
+      <div class="empty-hint" id="sitesEmpty" hidden>暂无站点，点击「添加站点」创建。每个站点一个独立端口，互不干扰。</div>
+      <p class="site-note">Docker 部署时，站点端口需在 docker run / compose 里提前映射（如 -p 8080-8090:8080-8090），否则容器外访问不到。</p>
+    </div>
+    <div id="siteFormView" hidden>
+      <div class="bt-form">
+        <div class="bt-row">
+          <label class="bt-label"><span class="req">*</span> 域名</label>
+          <div class="bt-field">
+            <textarea id="siteDomain" rows="4" placeholder="如需填写多个域名，请换行填写，每行一个域名&#10;IP 地址格式：192.168.1.199:8081&#10;如另加端口格式为 www.domain.com:8081&#10;不写端口则自动分配 8080 起的空闲端口"></textarea>
+          </div>
+        </div>
+        <div class="bt-row">
+          <label class="bt-label">备注</label>
+          <div class="bt-field"><input id="siteRemark" placeholder="请输入备注，可为空"></div>
+        </div>
+        <div class="bt-row">
+          <label class="bt-label"><span class="req">*</span> 根目录</label>
+          <div class="bt-field"><input id="siteRoot" placeholder="www 下的目录，如 blog；留空按域名自动生成"></div>
+        </div>
+        <div class="bt-row">
+          <label class="bt-label">PHP 版本</label>
+          <div class="bt-field"><select id="sitePhp"></select></div>
+        </div>
+        <div class="bt-actions">
+          <button class="btn ghost" id="siteFormCancel">取消</button>
+          <button class="btn primary" id="siteFormSave">确定</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 文件视图 -->
+  <section id="viewFiles" hidden>
   <!-- 工具栏 -->
   <div class="toolbar">
     <div class="crumbs" id="crumbs"></div>
     <div class="actions">
-      <button class="btn primary" id="btnSites">添加站点</button>
       <!-- 新建下拉 -->
       <div class="dropdown">
         <button class="btn primary" data-drop="new">＋ 新建 <span class="caret">▾</span></button>
@@ -92,6 +139,7 @@
   </main>
 
   <div class="statusbar" id="statusbar">就绪</div>
+  </section>
     </div>
   </div>
 </div>
@@ -171,57 +219,6 @@
         <div class="empty-hint" id="cronEmpty" hidden>暂无任务，点击「新建任务」添加</div>
       </div>
       <div id="cronFormView" hidden></div>
-    </div>
-  </div>
-</div>
-
-<!-- 网站管理 -->
-<div class="modal cron-modal" id="sitesModal" hidden>
-  <div class="modal-card cron-card" style="position:relative;">
-    <button class="cron-close-x" id="sitesClose" title="关闭" style="position:absolute;top:10px;right:14px;z-index:3;">✕</button>
-    <div class="cron-card-head">
-      <h3>网站管理</h3>
-      <div class="head-actions">
-        <button class="btn primary" id="siteAddBtn">＋ 添加站点</button>
-      </div>
-    </div>
-    <div class="modal-body cron-card-body cron-body">
-      <div id="sitesListView">
-        <table class="cronlist">
-          <thead><tr>
-            <th>网站名</th><th>状态</th><th>根目录</th><th>备注</th><th>PHP</th><th>操作</th>
-          </tr></thead>
-          <tbody id="sitesBodyRows"></tbody>
-        </table>
-        <div class="empty-hint" id="sitesEmpty" hidden>暂无站点，点击「添加站点」创建。每个站点一个独立端口，互不干扰。</div>
-        <p class="site-note">Docker 部署时，站点端口需在 docker run / compose 里提前映射（如 -p 8080-8090:8080-8090），否则容器外访问不到。</p>
-      </div>
-      <div id="siteFormView" hidden>
-        <div class="bt-form">
-          <div class="bt-row">
-            <label class="bt-label"><span class="req">*</span> 域名</label>
-            <div class="bt-field">
-              <textarea id="siteDomain" rows="4" placeholder="如需填写多个域名，请换行填写，每行一个域名&#10;IP 地址格式：192.168.1.199:8081&#10;如另加端口格式为 www.domain.com:8081&#10;不写端口则自动分配 8080 起的空闲端口"></textarea>
-            </div>
-          </div>
-          <div class="bt-row">
-            <label class="bt-label">备注</label>
-            <div class="bt-field"><input id="siteRemark" placeholder="请输入备注，可为空"></div>
-          </div>
-          <div class="bt-row">
-            <label class="bt-label"><span class="req">*</span> 根目录</label>
-            <div class="bt-field"><input id="siteRoot" placeholder="www 下的目录，如 blog；留空按域名自动生成"></div>
-          </div>
-          <div class="bt-row">
-            <label class="bt-label">PHP 版本</label>
-            <div class="bt-field"><select id="sitePhp"></select></div>
-          </div>
-          <div class="bt-actions">
-            <button class="btn ghost" id="siteFormCancel">取消</button>
-            <button class="btn primary" id="siteFormSave">确定</button>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 </div>

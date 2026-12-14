@@ -106,58 +106,7 @@
     }
   }
 
-  // ---------- 目录树 ----------
-  const treeExpanded = new Set([""]); // 已展开的目录路径（含根）
-  async function loadTree() {
-    try {
-      const d = await api("/api/tree");
-      state.tree = d.tree;
-      renderTree();
-    } catch (e) { /* 忽略树加载错误 */ }
-  }
-  function renderTreeNode(node) {
-    const wrap = document.createElement("div");
-    wrap.className = "tree-node";
-    const hasChildren = node.children && node.children.length > 0;
-    const row = document.createElement("div");
-    row.className = "tree-row" + (state.path === node.path ? " active" : "");
-    const arrow = document.createElement("span");
-    arrow.className = "tw-arrow" + (hasChildren ? "" : " leaf") + (treeExpanded.has(node.path) ? " open" : "");
-    arrow.textContent = "▶";
-    const ico = document.createElement("span");
-    ico.className = "tw-ico"; ico.textContent = "📁";
-    const name = document.createElement("span");
-    name.className = "tw-name"; name.textContent = node.name;
-    row.append(arrow, ico, name);
-    row.addEventListener("click", (e) => {
-      e.stopPropagation();
-      // 展开父链，确保当前节点可见
-      let acc = "";
-      node.path.split("/").forEach((s) => { acc = acc ? acc + "/" + s : s; treeExpanded.add(acc); });
-      state.path = node.path;
-      loadList(node.path);
-      renderTree();
-    });
-    wrap.appendChild(row);
-    if (hasChildren) {
-      const box = document.createElement("div");
-      box.className = "tree-children";
-      if (!treeExpanded.has(node.path)) box.hidden = true;
-      node.children.forEach((ch) => box.appendChild(renderTreeNode(ch)));
-      wrap.appendChild(box);
-    }
-    return wrap;
-  }
-  function renderTree() {
-    const t = $("#tree");
-    t.innerHTML = "";
-    const rootRow = mk("div", "tree-row" + (state.path === "" ? " active" : ""), "", () => {
-      treeExpanded.add(""); state.path = ""; loadList(""); renderTree();
-    });
-    rootRow.innerHTML = '<span class="tw-arrow leaf">▶</span><span class="tw-ico">🗂</span><span class="tw-name">根目录</span>';
-    t.appendChild(rootRow);
-    if (state.tree) state.tree.forEach((n) => t.appendChild(renderTreeNode(n)));
-  }
+  function loadTree() { /* 左侧已改宝塔菜单，无目录树 */ }
 
   // ---------- 重启服务（仿宝塔） ----------
   async function restartServer() {
@@ -1118,20 +1067,33 @@
     } catch (e) { /* 检测失败不打扰使用 */ }
   })();
 
-  $("#btnCron").onclick = openCron;
 
   // ===== 网站管理（多站点：一个站点一个端口） =====
   let _sitePhpVersions = [];
-  $("#btnSites").onclick = openSites;
-  $("#sitesClose").onclick = () => { $("#sitesModal").hidden = true; };
-  $("#sitesModal").addEventListener("click", (e) => { if (e.target.id === "sitesModal") $("#sitesModal").hidden = true; });
-
   function openSites() {
-    $("#sitesModal").hidden = false;
     $("#sitesListView").hidden = false;
     $("#siteFormView").hidden = true;
     loadSites();
   }
+
+  // 左侧宝塔菜单：网站 / 文件 / 计划任务
+  function switchView(view) {
+    document.querySelectorAll(".side-item").forEach((b) =>
+      b.classList.toggle("active", b.dataset.view === view));
+    $("#viewSites").hidden = view !== "sites";
+    $("#viewFiles").hidden = view !== "files";
+    if (view === "sites") openSites();
+    if (view === "files") loadList(state.path);
+  }
+  document.querySelectorAll(".side-item").forEach((b) => {
+    b.onclick = () => {
+      if (b.dataset.view === "cron") { openCron(); return; }
+      switchView(b.dataset.view);
+    };
+  });
+  // 默认进网站页；带 ?path= 时进文件页
+  if (new URLSearchParams(location.search).get("path")) switchView("files");
+  else switchView("sites");
 
   async function loadSites() {
     const tbody = $("#sitesBodyRows");
