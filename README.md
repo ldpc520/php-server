@@ -12,9 +12,9 @@
 - **文件管理**：新建文件/文件夹、上传（文件+文件夹）、下载（多选打包 zip）、在线代码编辑、删除、重命名、复制、剪切、粘贴、移动；列表/网格双视图、面包屑、多选、右键菜单。
 - **PHP 执行**：CGI 模式调用 `php-cgi` 真实运行 `.php`，正确解析 `Status` / `Set-Cookie` / `Content-Type` 等响应头。
 - **静态部署**：HTML/CSS/JS/图片等直接服务；目录默认首页优先级为 `index.html` → `index.php` → `index.htm`。
-- **宝塔风格 UI**：绿色主调、左侧目录树、顶层「重启」按钮、下拉式工具栏（新建 / 上传下载）。
+- **宝塔风格 UI**：绿色主调、左侧纯文字菜单（网站 / 文件 / 计划任务）、下拉式工具栏（新建 / 上传下载）。
 - **跨平台**：Windows（php-cgi.exe）、Linux、Docker（容器内 `/usr/bin/php-cgi`）均自动探测。
-- **多站点（宝塔式）**：后台「网站管理」可添加多个站点，每个站点独立目录 + 独立端口（可各自选 PHP 版本），启停/删除即时生效，配置持久化在 `data/sites.json`，重启自动恢复。Docker 部署需提前映射站点端口段（compose 已预置 8080-8090）。
+- **多站点（宝塔式）**：左侧「网站」里添加站点，填域名或 IP 加端口（如 `192.168.1.100:8081`，不写端口自动分配空闲端口），根目录留空时自动生成带端口的目录（如 `192.168.1.100_8081`）。每个站点独立目录 + 独立端口，PHP 版本可在站点列表里下拉切换，删除站点时可选择连目录一起删。配置持久化在 `data/sites.json`，重启自动恢复。Docker 部署需提前映射站点端口段（compose 已预置 8080-8090，添加站点时端口选这个范围）。
 - **登录验证**：首次打开需创建管理员账号，之后所有页面与接口均需登录；账号数据持久化，重启不丢失。
 - **数据持久化**：文档根 `/www` 通过 Docker 卷持久化，上传/修改的文件在重启、重建容器、重拉镜像后都不丢失。
 
@@ -43,22 +43,22 @@ php-server/
 ## 快速开始（Docker）
 
 ```bash
-# 方式一：docker run（命名卷 php_www 持久化 /www）
-docker run -d -p 5000:5000 -v php_www:/www --name php-server ken01982/php-server:latest
+# 方式一：docker run（php_www 持久化网站文件，php_data 持久化账号和站点配置，8080-8090 是多站点端口段）
+docker run -d -p 5000:5000 -p 8080-8090:8080-8090 -v php_www:/www -v php_data:/data --name php-server ken01982/php-server:latest
 
 # 方式二：docker compose（已内置命名卷 php_www）
 docker compose up -d
 ```
 
 访问：
-- 文件管理器界面：`http://localhost:5000/`
-- 站点根目录（默认显示宝塔风格 `index.html`）：`http://localhost:5000/`
-- 运行 PHP（`www/` 下放置的 `.php` 文件）：`http://localhost:5000/你的文件.php`
+- 管理后台：`http://localhost:5000/`（左侧菜单：网站 / 文件 / 计划任务）
+- 添加的站点：`http://localhost:站点端口/`，例如添加 `127.0.0.1:8081` 后访问 `http://localhost:8081/`
+- 运行 PHP：把 `.php` 文件放进站点目录，用站点端口访问，如 `http://localhost:8081/你的文件.php`
 
 > **首次访问需初始化账号**：打开 `http://localhost:5000/` 会跳转到创建账号页，设置用户名/密码（密码 ≥ 6 位）后进入；之后每次访问需登录。账号保存在 `data/auth.json`（Docker 中为卷 `php_data`），重启服务不丢失。
 
 ### 数据持久化说明（重要）
-- 上传/编辑的文件保存在卷 `php_www` 中，**容器重启（`docker restart`）、重建（`docker compose up`）、重拉镜像都不会丢失**。
+- 上传/编辑的文件保存在卷 `php_www` 中，账号和站点配置保存在卷 `php_data`（`/data`）中，**容器重启（`docker restart`）、重建（`docker compose up`）、重拉镜像都不会丢失**。两个卷缺一不可：不挂 `/data`，重建容器后账号和站点配置会丢。
 - 只有显式删除卷才会清空数据：
   ```bash
   docker compose down -v      # 删除容器并删除卷（数据清空）
@@ -125,8 +125,12 @@ services:
     container_name: php-server
     ports:
       - "5000:5000"
+      # 多站点端口段：添加站点时端口选 15001-15050 之间
+      - "15001-15050:15001-15050"
     volumes:
       - /vol1/1000/docker/php-server/www:/www
+      # 账号和站点配置必须挂这个卷，不然重建容器就丢
+      - /vol1/1000/docker/php-server/data:/data
     restart: unless-stopped
 ```
 
@@ -140,12 +144,12 @@ services:
 | `PHP_SERVER_DOCROOT` | `./www` | 文档根目录 |
 | `PHP_SERVER_HOST` | `0.0.0.0` | 监听地址 |
 | `PHP_SERVER_PORT` | `5000` | 监听端口 |
-| `AUTH_DIR` | `./data` | 账号数据目录（存 `auth.json` / `secret.key`）；Docker 建议挂卷到 `/data` |
+| `AUTH_DIR` | `./data`（Docker 镜像内为 `/data`） | 账号与站点配置目录（`auth.json` / `secret.key` / `sites.json`）；Docker 部署必须把 `/data` 挂卷持久化 |
 
 ---
 
 ## 说明
 
-- `www/` 默认仅含 `index.html`；把你自己的站点文件（HTML/PHP 等）直接放进 `www/` 即可对外匿名访问。
+- 站点文件放进各站点自己的目录（在「文件」里能看到，目录名形如 `192.168.1.100_8081`），通过站点端口对外访问。
 - 根目录默认优先显示 `index.html`（宝塔风格默认页）；若存在 `index.php` 仍可通过 `/index.php` 访问，部署 PHP 站点时建议把入口命名为 `index.php`。
 - Docker 镜像基于 `python:3.11-slim`，通过 `apt` 安装 `php-cgi`（Debian 自带 PHP 8.2，兼容 PHP 7.0+ 写法）。
