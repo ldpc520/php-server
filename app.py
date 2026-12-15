@@ -1277,9 +1277,34 @@ def run_php(script_abs, req, root=None, php_cgi=None):
 
 
 # ------------------------- 部署 / 运行 -------------------------
+# 站点对外访问时禁止直接下载的敏感文件：数据库、密钥、环境配置、隐藏文件。
+# 很多 PHP 程序把 SQLite 库放在站点目录里（如 data/messages.db），不拦的话
+# 任何人猜到路径就能把整个库（含管理员密码哈希）下载走。后台文件管理器的
+# 登录后下载不受影响，这里只拦站点公开访问。
+_SENSITIVE_EXTS = {".db", ".sqlite", ".sqlite3", ".env", ".key", ".pem", ".p12", ".pfx"}
+_SENSITIVE_SUFFIXES = ("-wal", "-shm", "-journal")
+
+
+def _is_sensitive_path(rel):
+    parts = [seg for seg in (rel or "").replace("\\", "/").split("/") if seg]
+    for seg in parts:
+        low = seg.lower()
+        if low == ".well-known":
+            continue
+        if low.startswith("."):
+            return True
+        if low.endswith(_SENSITIVE_SUFFIXES):
+            return True
+        if os.path.splitext(low)[1] in _SENSITIVE_EXTS:
+            return True
+    return False
+
+
 def _serve_file(rel, req, root=None, php_cgi=None):
     """实际执行/托管一个文件（PHP 走 CGI，其余走静态）。"""
     root = root or DOC_ROOT
+    if _is_sensitive_path(rel):
+        abort(403, "禁止访问")
     p = safe_path(rel, root)
     if os.path.isdir(p):
         for idx in ("index.html", "index.php", "index.htm"):
