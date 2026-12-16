@@ -39,16 +39,52 @@
     api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
   // ---------- 工具 ----------
+  // 宝塔式文件图标（内联 SVG）：黄色文件夹 / php 蓝椭圆 / HTML5 橙盾等
+  function _svg(inner) {
+    return '<svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">' + inner + '</svg>';
+  }
+  function _doc(body, fold) {
+    return _svg('<path d="M7 3h13l6 6v20H7z" fill="#fff" stroke="#c9d2dc"/><path d="M20 3v6h6z" fill="' + (fold || "#e3e9ef") + '"/>' + body);
+  }
   function iconClass(ext, isDir) {
     if (isDir) return { cls: "badge-folder", label: '<svg viewBox="0 0 48 40" width="30" height="25" aria-hidden="true"><path d="M3 8a3 3 0 0 1 3-3h11l4 5h21a3 3 0 0 1 3 3v20a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z" fill="#f7c948"/><path d="M3 13h42v20a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z" fill="#ffd970"/><path d="M3 13h42l-3 20a3 3 0 0 1-3 2.6H9A3 3 0 0 1 6 33z" fill="#ffdf8e"/></svg>' };
     const e = (ext || "").toLowerCase();
-    if (["php"].includes(e)) return { cls: "ico-php", label: "PHP" };
-    if (["html", "htm"].includes(e)) return { cls: "ico-html", label: "H" };
-    if (["css"].includes(e)) return { cls: "ico-css", label: "#" };
-    if (["js", "ts", "jsx", "vue"].includes(e)) return { cls: "ico-js", label: "JS" };
-    if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico"].includes(e)) return { cls: "ico-img", label: "🖼" };
-    if (["txt", "md", "log", "ini", "cfg", "conf", "json", "xml", "yml", "yaml", "csv", "env", "gitignore", "htaccess"].includes(e)) return { cls: "ico-default", label: "T" };
-    return { cls: "ico-default", label: (e || "?").slice(0, 4).toUpperCase() };
+    const T = (x, y, size, fill, text, extra) =>
+      '<text x="' + x + '" y="' + y + '" font-size="' + size + '" font-weight="700" fill="' + fill +
+      '" text-anchor="middle" font-family="Arial,sans-serif"' + (extra || "") + '>' + text + '</text>';
+    if (e === "php") return { cls: "badge-file", label: _svg(
+      '<ellipse cx="16" cy="16" rx="15" ry="9.5" fill="#777bb4"/>' +
+      T(16, 20.5, 11, "#fff", "php", ' font-style="italic"')) };
+    if (["html", "htm"].includes(e)) return { cls: "badge-file", label: _svg(
+      '<path d="M6 3h20l-1.8 22L16 29l-8.2-4z" fill="#e44d26"/><path d="M16 5.5v21l6.2-3.2L23.7 5.5z" fill="#f16529"/>' +
+      T(16, 21, 13, "#fff", "5")) };
+    if (e === "css") return { cls: "badge-file", label: _svg(
+      '<path d="M6 3h20l-1.8 22L16 29l-8.2-4z" fill="#264de4"/><path d="M16 5.5v21l6.2-3.2L23.7 5.5z" fill="#2965f1"/>' +
+      T(16, 21, 13, "#fff", "3")) };
+    if (["js", "mjs", "ts", "jsx", "tsx", "vue"].includes(e)) return { cls: "badge-file", label: _svg(
+      '<rect x="4" y="4" width="24" height="24" rx="2" fill="#f7df1e"/>' +
+      T(17, 24, 12, "#222", e === "vue" ? "V" : "JS")) };
+    if (e === "json") return { cls: "badge-file", label: _doc(T(16, 23, 11, "#e8a13a", "{ }")) };
+    if (["xml", "yml", "yaml", "ini", "cfg", "conf", "env", "gitignore", "htaccess"].includes(e))
+      return { cls: "badge-file", label: _doc(T(16, 23, 10, "#7d8b9a", "&lt;/&gt;")) };
+    if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico"].includes(e)) return { cls: "badge-file", label: _doc(
+      '<circle cx="12" cy="13" r="2.4" fill="#f5b400"/><path d="M8 26l6-7 4 4 3-3 4 6z" fill="#46b96a"/>', "#d8f2e2") };
+    if (["zip", "rar", "7z", "tar", "gz", "bz2", "xz"].includes(e)) return { cls: "badge-file", label: _svg(
+      '<rect x="7" y="5" width="18" height="23" rx="2" fill="#f2b04a"/><rect x="7" y="5" width="18" height="6" fill="#d98a1f"/>' +
+      '<rect x="14" y="5" width="4" height="14" fill="#fff3df"/><rect x="14.8" y="7" width="2.4" height="2.4" fill="#d98a1f"/><rect x="14.8" y="11" width="2.4" height="2.4" fill="#d98a1f"/>' +
+      T(16, 26, 7, "#7a4a08", e.toUpperCase().slice(0, 3))) };
+    if (["sql", "db", "sqlite", "sqlite3"].includes(e)) return { cls: "badge-file", label: _svg(
+      '<ellipse cx="16" cy="8" rx="9" ry="4" fill="#4a90d9"/><path d="M7 8v16c0 2.2 4 4 9 4s9-1.8 9-4V8c0 2.2-4 4-9 4S7 10.2 7 8z" fill="#5aa9e6"/><path d="M7 16c0 2.2 4 4 9 4s9-1.8 9-4" fill="none" stroke="#dbeeff" stroke-width="1.6"/>') };
+    if (["sh", "bat", "cmd"].includes(e)) return { cls: "badge-file", label: _svg(
+      '<rect x="4" y="6" width="24" height="20" rx="2" fill="#333c46"/><path d="M8 12l5 4-5 4" fill="none" stroke="#7ee787" stroke-width="2.2" stroke-linecap="round"/><rect x="15" y="19" width="8" height="2.2" fill="#c9d2dc"/>') };
+    if (e === "pdf") return { cls: "badge-file", label: _doc(T(16, 24, 8, "#d93025", "PDF"), "#f6d5d2") };
+    if (["mp3", "wav", "ogg", "flac"].includes(e)) return { cls: "badge-file", label: _doc(
+      '<path d="M19 9v11" stroke="#8b5cf6" stroke-width="2.4"/><circle cx="15.5" cy="21" r="3.4" fill="#8b5cf6"/><path d="M19 9l6-2v4l-6 2z" fill="#8b5cf6"/>') };
+    if (["mp4", "mkv", "avi", "mov", "webm"].includes(e)) return { cls: "badge-file", label: _doc(
+      '<rect x="9" y="11" width="15" height="12" rx="2" fill="#3b82c4"/><path d="M14.5 14.5l5 2.5-5 2.5z" fill="#fff"/>') };
+    if (["txt", "md", "log", "csv"].includes(e)) return { cls: "badge-file", label: _doc(
+      '<path d="M10.5 14h12M10.5 18.5h12M10.5 23h8" stroke="#9db2c4" stroke-width="2" stroke-linecap="round"/>') };
+    return { cls: "badge-file", label: _doc(e ? T(16, 24, 7.5, "#7d8b9a", e.toUpperCase().slice(0, 4)) : "") };
   }
 
   function toast(msg, type) {
@@ -183,7 +219,7 @@
       card.className = "card";
       card.dataset.path = it.path;
       const ico = iconClass(it.ext, it.is_dir);
-      const big = it.is_dir ? ico.label.replace('width="30" height="25"', 'width="52" height="44"') : /img/.test(ico.cls) ? "🖼" : "📄";
+      const big = it.is_dir ? ico.label.replace('width="30" height="25"', 'width="52" height="44"') : ico.label.replace('width="28" height="28"', 'width="48" height="48"');
       card.innerHTML =
         `<div class="gcheck"><input type="checkbox" class="rowchk"></div>` +
         `<div class="big-ico">${big}</div>` +
