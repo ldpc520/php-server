@@ -40,7 +40,7 @@
 
   // ---------- 工具 ----------
   function iconClass(ext, isDir) {
-    if (isDir) return { cls: "badge-folder", label: "📁" };
+    if (isDir) return { cls: "badge-folder", label: '<svg viewBox="0 0 48 40" width="30" height="25" aria-hidden="true"><path d="M3 8a3 3 0 0 1 3-3h11l4 5h21a3 3 0 0 1 3 3v20a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z" fill="#f7c948"/><path d="M3 13h42v20a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z" fill="#ffd970"/><path d="M3 13h42l-3 20a3 3 0 0 1-3 2.6H9A3 3 0 0 1 6 33z" fill="#ffdf8e"/></svg>' };
     const e = (ext || "").toLowerCase();
     if (["php"].includes(e)) return { cls: "ico-php", label: "PHP" };
     if (["html", "htm"].includes(e)) return { cls: "ico-html", label: "H" };
@@ -183,7 +183,7 @@
       card.className = "card";
       card.dataset.path = it.path;
       const ico = iconClass(it.ext, it.is_dir);
-      const big = it.is_dir ? "📁" : /img/.test(ico.cls) ? "🖼" : "📄";
+      const big = it.is_dir ? ico.label.replace('width="30" height="25"', 'width="52" height="44"') : /img/.test(ico.cls) ? "🖼" : "📄";
       card.innerHTML =
         `<div class="gcheck"><input type="checkbox" class="rowchk"></div>` +
         `<div class="big-ico">${big}</div>` +
@@ -1082,14 +1082,13 @@
       b.classList.toggle("active", b.dataset.menu === view));
     $("#viewSites").hidden = view !== "sites";
     $("#viewFiles").hidden = view !== "files";
+    $("#viewCron").hidden = view !== "cron";
     if (view === "sites") openSites();
     if (view === "files") loadList(state.path);
+    if (view === "cron") openCron();
   }
   document.querySelectorAll(".side-item").forEach((b) => {
-    b.onclick = () => {
-      if (b.dataset.menu === "cron") { openCron(); return; }
-      switchView(b.dataset.menu);
-    };
+    b.onclick = () => switchView(b.dataset.menu);
   });
   // 默认进网站页；带 ?path= 时进文件页
   if (new URLSearchParams(location.search).get("path")) switchView("files");
@@ -1197,14 +1196,11 @@
   }
 
   function openCron() {
-    $("#cronModal").hidden = false;
     $("#cronListView").hidden = false;
     $("#cronFormView").hidden = true;
-    $("#cronListHead").hidden = false;
-    $("#cronTitle").textContent = "计划任务";
+    $("#cronAddBtn").style.display = "";
     loadCronList();
   }
-  function closeCron() { $("#cronModal").hidden = true; }
 
   async function loadCronList() {
     const tbody = $("#cronBodyRows");
@@ -1267,21 +1263,19 @@
     } catch (err) { toast("操作失败: " + err.message, "err"); }
   });
   $("#cronAddBtn").onclick = () => showCronForm(null);
-  $("#cronClose").onclick = closeCron;
-  $("#cronModal").addEventListener("click", (e) => { if (e.target.id === "cronModal") closeCron(); });
 
   function showCronForm(t) {
     _cronEditing = t;
     $("#cronListView").hidden = true;
     $("#cronFormView").hidden = false;
-    document.querySelector("#cronListHead .head-actions").style.display = "none";
+    $("#cronAddBtn").style.display = "none";
     const v = t || {};
     const type = v.type || "shell";
     const mode = v.schedule_mode || "simple";
     const s = v.simple || {};
     const b = v.backup || {};
     const isEdit = !!t;
-    $("#cronTitle").textContent = isEdit ? "编辑计划任务" : "添加计划任务";
+    
     const initUnit = (s.unit in {day:1,week:1,month:1,hour:1,minute:1,random:1}) ? s.unit : "day";
     const safeName = escapeHtml(v.name || "");
     const safeCron = escapeHtml(v.cron || "0 * * * *");
@@ -1481,7 +1475,7 @@
       $("#cf_bkdir").classList.toggle("hidden", ty !== "dir");
       $("#cf_bkmysql").classList.toggle("hidden", ty !== "mysql");
     };
-    $("#cfCancel").onclick = function() { $("#cronFormView").hidden = true; $("#cronListView").hidden = false; $("#cronTitle").textContent = "计划任务"; document.querySelector("#cronListHead .head-actions").style.display = "flex"; };
+    $("#cfCancel").onclick = function() { openCron(); };
     $("#cfSave").onclick = saveCron;
 
     // —— Shell 模式「选择脚本」按钮：弹模态文件浏览器（白名单根）——
@@ -1660,9 +1654,7 @@
     try {
       if (_cronEditing) { data.id = _cronEditing.id; await post("/api/cron/update", data); toast("已更新"); }
       else { await post("/api/cron/add", data); toast("已创建"); }
-      $("#cronFormView").hidden = true;
-      $("#cronListView").hidden = false;
-      await loadCronList();
+      openCron();
     } catch (e) { toast("保存失败: " + e.message, "err"); }
   }
 
@@ -1671,9 +1663,10 @@
       const d = await api("/api/cron/logs?id=" + encodeURIComponent(id));
       const log = d.log || "(暂无日志)";
       $("#cronListView").hidden = true;
+      $("#cronAddBtn").style.display = "none";
       $("#cronFormView").hidden = false;
       $("#cronFormView").innerHTML = `<div class="cron-log"><pre>${escapeHtml(log)}</pre><div class="cf-foot"><button class="btn ghost" id="cfLogBack">返回</button></div></div>`;
-      $("#cfLogBack").onclick = () => { $("#cronFormView").hidden = true; $("#cronListView").hidden = false; $("#cronTitle").textContent = "计划任务"; document.querySelector("#cronListHead .head-actions").style.display = "flex"; };
+      $("#cfLogBack").onclick = () => { openCron(); };
     } catch (e) { toast("读取日志失败: " + e.message, "err"); }
   }
 
