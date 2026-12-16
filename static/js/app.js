@@ -887,79 +887,6 @@
     if (e.key === "Enter") { e.preventDefault(); _replaceOne(); }
   });
 
-  // ---------- 设置 ----------
-  function openSettings() {
-    const info = App;
-    openModal("环境信息",
-      `<div class="kv">
-        <div class="row"><span class="k">PHP 版本</span><span class="v">${info.phpVersion || "未配置"}</span></div>
-        <div class="row"><span class="k">PHP 运行时</span><span class="v">${info.phpOk ? "已就绪" : "未检测到"}</span></div>
-        <div class="row"><span class="k">文档根目录</span><span class="v">${info.docRoot}</span></div>
-        <div class="row"><span class="k">面板版本</span><span class="v">v${info.appVersion || "dev"}</span></div>
-      </div>
-      <p class="hint">切换 PHP 版本请直接在顶栏 <code>PHP X.Y.Z ▾</code> chip 下拉中选择, 即时生效无需刷新。</p>`,
-      [{ text: "关闭", cls: "primary", onClick: closeModal }]);
-  }
-
-  // ---------- 顶栏 PHP 版本下拉切换 ----------
-  function updatePhpBadge(text) {
-    const b = $("#phpBadge");
-    if (b) b.innerHTML = text + ' <span class="caret">▾</span>';
-  }
-  let _phpMenuBound = false;
-  async function renderPhpMenu() {
-    const menu = $("#phpMenu");
-    if (!menu) return;
-    let data;
-    try {
-      data = await api("/api/php-versions");
-    } catch (e) {
-      return; // 接口异常时保留初始文本
-    }
-    if (!data || !Array.isArray(data.versions) || !data.versions.length) {
-      menu.innerHTML = '<div class="menu-item" style="opacity:.6;cursor:default;">未探测到 PHP</div>';
-      return;
-    }
-    const current = data.current || "";
-    menu.innerHTML = data.versions.map((v) => {
-      const ver = (v.version || "(未知版本)").replace(/</g, "&lt;");
-      const path = (v.path || "").replace(/</g, "&lt;");
-      const sel = (v.path === current) ? ' <span style="color:var(--accent);">●</span>' : "";
-      return `<div class="menu-item" data-path="${path.replace(/"/g, '&quot;')}" title="${path}">
-        <span class="mi-ico">🐘</span>
-        <span style="flex:1;">PHP ${ver}${sel}</span>
-      </div>`;
-    }).join("");
-  }
-  function initPhpSwitcher() {
-    const menu = $("#phpMenu");
-    const badge = $("#phpBadge");
-    if (!menu || !badge) return;
-    renderPhpMenu();
-    if (_phpMenuBound) return; // 监听器只绑一次，避免重复叠加
-    _phpMenuBound = true;
-    menu.addEventListener("click", async (e) => {
-      const it = e.target.closest(".menu-item");
-      if (!it || !it.dataset.path) return;
-      const path = it.dataset.path;
-      const verText = (it.textContent || "").replace(/●/g, "").trim();
-      closeAllDropdowns();
-      $$("[data-drop]").forEach((b) => b.classList.remove("open"));
-      try {
-        const r = await post("/api/settings", { php_cgi: path });
-        const ver = (r && r.php_version) || verText;
-        updatePhpBadge("PHP " + ver);
-        if (typeof App === "object") App.phpVersion = ver;
-        setStatus("PHP " + ver + " 已就绪");
-        toast("已切换到 PHP " + ver + "（下次运行 .php 即用此版本）", "ok");
-        await renderPhpMenu();
-        try { loadList(state.path); } catch (e) {}
-      } catch (err) {
-        toast("切换失败：" + (err.message || "未知错误"), "err");
-      }
-    });
-  }
-
   // ---------- 工具栏绑定 ----------
   $$("[data-act]").forEach((b) => {
     b.addEventListener("click", () => {
@@ -1002,7 +929,6 @@
   });
   document.addEventListener("click", closeAllDropdowns);
 
-  $("#btnSettings").onclick = openSettings;
   $("#btnRestart").onclick = restartServer;
   $("#btnShares").onclick = showShareList;
 
@@ -1043,7 +969,6 @@
   const _up = new URLSearchParams(location.search).get("path");
   if (_up) state.path = _up;
   renderUserBox();
-  initPhpSwitcher();
   loadTree();
   loadList(state.path);
   setStatus(App.phpOk ? "PHP " + App.phpVersion + " 已就绪" : "PHP 未配置，仅静态与文件管理可用");
