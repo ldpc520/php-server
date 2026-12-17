@@ -10,7 +10,8 @@ import shutil
 import subprocess
 import threading
 import zipfile
-from datetime import datetime
+from datetime import datetime, timedelta
+import time
 
 import config
 import cron
@@ -108,6 +109,11 @@ def get_secret_key():
 
 
 app.secret_key = get_secret_key()
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    PERMANENT_SESSION_LIFETIME=timedelta(days=7),
+)
 
 
 # 文本类文件扩展名（可在前端编辑）
@@ -249,9 +255,10 @@ def api_setup():
         abort(400, "用户名和密码不能为空")
     if len(username) > 32:
         abort(400, "用户名过长（≤32 字符）")
-    if len(password) < 6:
-        abort(400, "密码至少 6 位")
+    if len(password) < 8:
+        abort(400, "密码至少 8 位")
     _save_auth(username, generate_password_hash(password))
+    session.permanent = True
     session["user"] = username
     return jsonify(ok=True, username=username)
 
@@ -265,17 +272,52 @@ def login_page():
     return render_template("login.html")
 
 
+# 登录防爆破：同 IP 连续失败 5 次锁定 10 分钟（内存计数，重启清零）
+_LOGIN_FAILS = {}
+_LOGIN_LOCK = threading.Lock()
+_LOGIN_MAX_FAILS = 5
+_LOGIN_LOCK_SECONDS = 600
+
+
+def _login_locked_minutes(ip):
+    now = time.time()
+    with _LOGIN_LOCK:
+        # 过期清理，避免字典无限增长
+        for k in [k for k, v in _LOGIN_FAILS.items()
+                  if v.get("locked_until", 0) <= now and now - v.get("last", 0) > _LOGIN_LOCK_SECONDS]:
+            _LOGIN_FAILS.pop(k, None)
+        rec = _LOGIN_FAILS.get(ip)
+        if rec and rec.get("locked_until", 0) > now:
+            return max(1, int((rec["locked_until"] - now + 59) // 60))
+    return 0
+
+
 @app.route("/api/login", methods=["POST"])
 def api_login():
     if not has_account():
         return jsonify(ok=False, error="请先创建管理员账号"), 400
+    ip = request.remote_addr or "unknown"
+    locked = _login_locked_minutes(ip)
+    if locked:
+        return jsonify(ok=False, error=f"登录失败次数过多，请 {locked} 分钟后再试"), 429
     data = request.get_json(force=True)
     username = (data.get("username") or "").strip()
     password = data.get("password") or ""
     a = _load_auth()
     if a and username == a.get("username") and check_password_hash(a.get("pw_hash", ""), password):
+        with _LOGIN_LOCK:
+            _LOGIN_FAILS.pop(ip, None)
+        session.permanent = True
         session["user"] = username
         return jsonify(ok=True, username=username)
+    with _LOGIN_LOCK:
+        rec = _LOGIN_FAILS.setdefault(ip, {"fails": 0, "locked_until": 0, "last": 0})
+        rec["fails"] += 1
+        rec["last"] = time.time()
+        if rec["fails"] >= _LOGIN_MAX_FAILS:
+            rec["locked_until"] = time.time() + _LOGIN_LOCK_SECONDS
+            rec["fails"] = 0
+            return jsonify(ok=False, error="登录失败次数过多，请 10 分钟后再试"), 429
     return jsonify(ok=False, error="用户名或密码错误"), 401
 
 
@@ -1151,12 +1193,17 @@ def shared_file(token):
     else:
         return send_file(p, as_attachment=True, download_name=rec.get("name") or os.path.basename(p))
     # 浏览器内打开/预览：保留原文件名（避免转码变 %xx），用 inline disposition
-    return send_file(
+    resp = send_file(
         p,
         mimetype=mime,
         as_attachment=False,
         download_name=rec.get("name") or os.path.basename(p),
     )
+    if ext in ("html", "htm"):
+        # 分享的 HTML 与面板同源，加 sandbox 隔离：脚本在不透明源中运行，
+        # 无法带着登录态调用面板接口（图片/文本预览不受影响）
+        resp.headers["Content-Security-Policy"] = "sandbox"
+    return resp
 
 
 # ------------------------- PHP 执行引擎 -------------------------
@@ -1186,7 +1233,10 @@ def run_php(script_abs, req, root=None, php_cgi=None):
     script_name = "/" + rel
     uri = script_name + (("?" + qs) if qs else "")
 
-    env = os.environ.copy()
+    # 环境变量白名单：只透传运行必需项，容器/宿主机的其他变量不暴露给 PHP 脚本
+    _ENV_WHITELIST = ("PATH", "TZ", "LANG", "LC_ALL", "SystemRoot", "TEMP", "TMP",
+                      "windir", "ComSpec", "PATHEXT")
+    env = {k: os.environ[k] for k in _ENV_WHITELIST if k in os.environ}
     env["REDIRECT_STATUS"] = "200"
     env["GATEWAY_INTERFACE"] = "CGI/1.1"
     env["SERVER_SOFTWARE"] = "FlaskPHPServer/1.0"
@@ -1281,12 +1331,18 @@ def run_php(script_abs, req, root=None, php_cgi=None):
 # 很多 PHP 程序把 SQLite 库放在站点目录里（如 data/messages.db），不拦的话
 # 任何人猜到路径就能把整个库（含管理员密码哈希）下载走。后台文件管理器的
 # 登录后下载不受影响，这里只拦站点公开访问。
-_SENSITIVE_EXTS = {".db", ".sqlite", ".sqlite3", ".env", ".key", ".pem", ".p12", ".pfx"}
+_SENSITIVE_EXTS = {".db", ".sqlite", ".sqlite3", ".env", ".key", ".pem", ".p12", ".pfx",
+                   ".ini", ".conf", ".sql", ".zip", ".tar", ".gz", ".tgz", ".log",
+                   ".bak", ".old", ".inc"}
 _SENSITIVE_SUFFIXES = ("-wal", "-shm", "-journal")
 
 
 def _is_sensitive_path(rel):
     parts = [seg for seg in (rel or "").replace("\\", "/").split("/") if seg]
+    # data/ 目录整体禁止公开访问（里面常放 config.ini、数据库、站点配置等）；
+    # .json 只拦 data/ 下，避免误伤前端数据文件（已被上一条覆盖，显式保留说明）
+    if any(seg.lower() == "data" for seg in parts):
+        return True
     for seg in parts:
         low = seg.lower()
         if low == ".well-known":

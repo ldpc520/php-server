@@ -4,7 +4,7 @@ FROM python:3.11-slim
 
 LABEL org.opencontainers.image.title="php-server" \
       org.opencontainers.image.description="Flask + php-cgi 的简易 PHP 服务器 / 文件管理器 (宝塔风格 UI)" \
-      org.opencontainers.image.source="https://github.com/ken01982/php-server" \
+      org.opencontainers.image.source="https://github.com/ldpc520/php-server" \
       maintainer="ken01982"
 
 ENV DEBIAN_FRONTEND=noninteractive \
